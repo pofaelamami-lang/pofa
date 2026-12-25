@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="ليالي الأبطال"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#04201a">
 <meta property="og:title" content="منظومة ليالي الأبطال"><meta property="og:description" content="قرعة وبطولات فيفا 2 ضد 2">
-<meta name="claude:search" content="Arabic draw and knockout bracket for 2v2 FIFA football nights on PlayStation. Enter 4 to 16 player names, draw random teams of two with a drawn partner for the extra player when the number is odd, tap the winners through to the final, then redraw after the champion. Opens on an illustrated cover of a floodlit night stadium with a gamepad and ball, then works like a phone app with four bottom tabs, one of them naming the champion of each Thursday and Friday weekend. Green pitch panels with coloured shirts, plus a titles table. قرعة بطولة بلايستيشن 2 ضد 2.">
+<meta name="claude:search" content="Arabic draw and knockout bracket for 2v2 FIFA football nights on PlayStation. Enter 4 to 16 player names, draw random teams of two where an extra player gets a partner drawn from the losers of the first match, tap the winners through to the final, then redraw after the champion. Opens on an illustrated cover of a floodlit night stadium with a gamepad and ball, then works like a phone app with four bottom tabs, one of them naming the champion of each Thursday and Friday weekend. Green pitch panels with coloured shirts, plus a titles table. قرعة بطولة بلايستيشن 2 ضد 2.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#0a4630;--grass:#14704a;--cut:#187a52;--ink:#fff;--soft:#cfe8db;--gold:#ffd42e;--dark:#0b2419}
@@ -83,7 +83,7 @@ header{display:flex;justify-content:center;align-items:center;gap:10px}header sv
 <p id="count" role="status"></p>
 <p>يمكنك لصق كل الأسماء دفعة واحدة في الخانة الأولى، كل اسم في سطر.</p>
 <fieldset id="odd"><legend>إذا كان العدد فرديًا</legend>
-<label class="fair"><input type="radio" name="mode" id="m-duo" value="duo"><span>اللاعب الزائد يلعب مع شريك تختاره القرعة من بقية اللاعبين</span></label>
+<label class="fair"><input type="radio" name="mode" id="m-duo" value="duo"><span>اللاعب الزائد يأخذ شريكًا تختاره القرعة من الفريق الخاسر في المباراة الأولى</span></label>
 <label class="fair"><input type="radio" name="mode" id="m-rest" value="rest"><span>اللاعب الزائد احتياط بالدور، ويدخل القرعة التالية حتمًا</span></label></fieldset>
 <label class="fair"><input type="checkbox" id="fair"> تجنّب تكرار نفس الثنائي من بطولة لأخرى قدر الإمكان</label>
 <button class="go" id="draw2">اعتمد الأسماء وابدأ القرعة</button></section>
@@ -266,16 +266,10 @@ function pickOdd(names){
   let a=names.filter(p=>p!==last);const b=a.filter(seen);if(b.length)a=b;
   const m=Math.min(...a.map(out));a=a.filter(p=>out(p)===m);return a[rnd(a.length)];
 }
-// الشريك: الأقل مشاركة مع فريقين هذا الأسبوع، ومن لم يلعب مع اللاعب الزائد قبلها
-function pickHelp(names,odd){
-  const id=wid(Date.now()),h=all(),w=h.filter(x=>wid(x.at)===id),last=S.cur?.help;
-  const cost=p=>w.filter(x=>x.help===p).length*10+(p===last?5:0)+(S.fair?h.filter(x=>x.teams.some(t=>key(t)===key([p,odd]))).length:0);
-  const a=names.filter(p=>p!==odd),m=Math.min(...a.map(cost)),b=a.filter(p=>cost(p)===m);return b[rnd(b.length)];
-}
-// هل يمكن أن يلتقي الفريقان قبل النهائي؟
-function meetEarly(T,a,b){
-  const M=tree(T),has=([t,i],k)=>t==='t'?i===k:M[i].s.some(x=>has(x,k));
-  return M.slice(0,-1).some(g=>has(g.s[0],a)&&has(g.s[1],b)||has(g.s[0],b)&&has(g.s[1],a));
+// الشريك: لاعب من الفريق الخاسر في المباراة الأولى، والأولوية لمن كان شريكًا أقل هذا الأسبوع
+function pickHelp(losers){
+  const id=wid(Date.now()),h=all().filter(x=>wid(x.at)===id),n=p=>h.filter(x=>x.help===p).length;
+  const m=Math.min(...losers.map(n)),b=losers.filter(p=>n(p)===m);return b[rnd(b.length)];
 }
 function makeTeams(names){
   const n={};if(S.fair)all().forEach(h=>h.teams.forEach(t=>n[key(t)]=(n[key(t)]||0)+1));
@@ -296,14 +290,10 @@ function draw(){
   if(L.length<4||bad.some(Boolean)){go('names');say(L.length<4?'أدخل 4 لاعبين على الأقل.':'يوجد اسم مكرر، ميّز بين الاسمين.');$('p'+(L.length<4?Math.max(0,n.indexOf('')):bad.indexOf(true)))?.focus();return}
   if(S.cur&&!done(S.cur)&&S.cur.w.some(x=>x!=null)&&!arm('draw','البطولة لم تنتهِ بعد. اضغط مرة أخرى لإلغائها وإعادة القرعة.'))return;
   const odd=L.length%2?pickOdd(L):null,sat=!!odd&&S.mode==='rest';
-  const help=odd&&!sat?pickHelp(L,odd):null,teams=makeTeams(L.filter(p=>p!==odd));let ex=null;
-  if(help){
-    const x=[odd,help],own=teams.find(t=>t.includes(help));teams.push(x);
-    do shuffle(teams);while(meetEarly(teams.length,teams.indexOf(x),teams.indexOf(own)));
-    ex=teams.indexOf(x);
-  }else shuffle(teams);
+  const teams=shuffle(makeTeams(L.filter(p=>p!==odd))),late=!!odd&&!sat;let ex=null;
+  if(late){ex=2+rnd(teams.length-1);teams.splice(ex,0,[odd])} // لا يلعب المباراة الأولى أبدًا
   if(done(S.cur))S.hist.push(S.cur);
-  S.cur={teams,w:Array(teams.length-1).fill(null),...(odd?{odd,sat}:{}),...(help?{help,ex}:{})};
+  S.cur={teams,w:Array(teams.length-1).fill(null),...(odd?{odd,sat}:{}),...(late?{late,ex}:{})};
   say('');save();render(true);go('draw');
 }
 const shirt=(k,d)=>`<svg viewBox="0 0 60 54" aria-hidden="true" style="--d:${d}s"><path d="M20 3 4 12l5 14 7-3v28h28V23l7 3 5-14L40 3q-10 9-20 0Z" fill="${k==null?'#ffffff40':KIT[k][1]}"/>${k==null?'':`<path d="M36 5l4-2 16 9-5 14-7-3v28h-8Z" fill="${KIT[k][2]}"/><path d="M20 3q10 9 20 0" fill="none" stroke="#ffd42e" stroke-width="2.5"/>`}</svg>`;
@@ -311,12 +301,12 @@ function render(pop){
   const L=list().length,T=S.mode==='duo'?Math.ceil(L/2):Math.floor(L/2);
   const c=S.cur||null,v=c||{teams:[],w:[]},M=tree(c?c.teams.length:L<4?4:T);
   const base=g=>g.n.replace(/ \d$/,''),bye=r=>base(M[r])!==base(M[0]);
-  $('board').innerHTML=(c?.odd?`<div id="res">${c.sat?`الاحتياط في هذه البطولة: ${esc(c.odd)}. سيدخل القرعة القادمة حتمًا.`:(c.help?`اختارت القرعة ${esc(c.help)} شريكًا للاعب ${esc(c.odd)}، فيلعب ${esc(c.help)} مع فريقين في هذه البطولة.${c.sub?`<br>وصل الفريقان معًا إلى النهائي، فاختارت القرعة ${esc(c.sub)} ليلعب النهائي مع ${esc(c.odd)}.`:''}`:`${esc(c.odd)} يلعب منفردًا في هذه البطولة.`)}</div>`:'')+M.map((g,r)=>{
-    const sides=g.s.map(x=>c?who(v,x):null),ready=c&&sides.every(x=>x!=null),win=v.w[r];
+  $('board').innerHTML=(c?.odd?`<div id="res">${c.sat?`الاحتياط في هذه البطولة: ${esc(c.odd)}. سيدخل القرعة القادمة حتمًا.`:(c.late?(c.help?`اختارت القرعة ${esc(c.help)} من الفريق الخاسر في المباراة الأولى ليلعب مع ${esc(c.odd)}.`:`${esc(c.odd)} ينتظر شريكه. بعد المباراة الأولى تختاره القرعة من الفريق الخاسر.`):c.help?`اختارت القرعة ${esc(c.help)} شريكًا للاعب ${esc(c.odd)}، فيلعب ${esc(c.help)} مع فريقين في هذه البطولة.${c.sub?`<br>وصل الفريقان معًا إلى النهائي، فاختارت القرعة ${esc(c.sub)} ليلعب النهائي مع ${esc(c.odd)}.`:''}`:`${esc(c.odd)} يلعب منفردًا في هذه البطولة.`)}</div>`:'')+M.map((g,r)=>{
+    const sides=g.s.map(x=>c?who(v,x):null),ready=c&&sides.every(x=>x!=null&&!(c.late&&!c.help&&x===c.ex)),win=v.w[r];
     return `<div class="pitch ${pop?'pop':''}"><h3>${g.n}</h3><div class="sides">`+sides.map((k,i)=>{
       const t=k==null?null:r===M.length-1?squad(c,k):c.teams[k],d=t?k*.45:0,kit=t?k:null,[ty,ix]=g.s[i];
       const cls=win==null||!t?'':win===k?'win':'lose';
-      const lab=cls==='win'?'فائز':t?(ty==='t'&&bye(r)?'تأهل مباشرة، ':'')+'الفريق '+KIT[k][0]:'';
+      const lab=cls==='win'?'فائز':t&&c.late&&!c.help&&k===c.ex?'ينتظر شريكه من الخاسر في المباراة الأولى':t?(ty==='t'&&bye(r)?'تأهل مباشرة، ':'')+'الفريق '+KIT[k][0]:'';
       return `<button class="side ${cls}" data-r="${r}" data-k="${k}" ${ready?'':'disabled'} aria-pressed="${cls==='win'}"><span class="shirts">${shirt(kit,d)}${t&&t.length<2?'':shirt(kit,d+.2)}</span>`+
         (t?t.map((p,j)=>`<b style="--d:${d+j*.2}s">${esc(p)}</b>`).join('')+`<small>${lab}</small>`:`<small>${ty==='m'?'الفائز من '+M[ix].n:'بانتظار القرعة'}</small>`)+`</button>`}).join('')+`</div></div>`}).join('');
   if(c&&!done(c)&&!$('msg').textContent)say('اضغط على الفريق الفائز في كل مباراة.');
@@ -331,7 +321,7 @@ function render(pop){
 }
 function count(){
   const n=list().length,odd=n%2,T=S.mode==='duo'?Math.ceil(n/2):Math.floor(n/2),f=T===2?'فريقان':T+' فرق';
-  $('count').textContent=n<4?`عدد اللاعبين: ${n}. أقل عدد للقرعة 4.`:`عدد اللاعبين: ${n}. القرعة: ${f}${odd?(S.mode==='duo'?'، ويلعب أحد اللاعبين مع فريقين':' ولاعب احتياط'):''}.`;
+  $('count').textContent=n<4?`عدد اللاعبين: ${n}. أقل عدد للقرعة 4.`:`عدد اللاعبين: ${n}. القرعة: ${f}${odd?(S.mode==='duo'?'، واللاعب الزائد يأخذ شريكه من الخاسر في المباراة الأولى':' ولاعب احتياط'):''}.`;
   $('add').hidden=S.names.length>=MAX;
 }
 function fill(){
@@ -355,8 +345,13 @@ $('board').onclick=e=>{
   const r=+b.dataset.r,k=+b.dataset.k,w=S.cur.w;
   w[r]=w[r]===k?null:k;
   const M=tree(S.cur.teams.length),clear=i=>M.forEach((g,j)=>{if(g.s.some(([t,x])=>t==='m'&&x===i)){w[j]=null;clear(j)}});clear(r);
-  const c=S.cur,f=finalists(c);
-  if(c.help&&f.includes(c.ex)&&f.every(x=>x!=null)&&c.teams[f.find(x=>x!==c.ex)].includes(c.help)){
+  const c=S.cur,f=c.late?[]:finalists(c);
+  if(c.late&&r===0){
+    const j=M.findIndex(g=>g.s.some(([t,x])=>t==='t'&&x===c.ex));w[j]=null;clear(j);
+    delete c.help;c.teams[c.ex]=[c.odd];
+    if(w[0]!=null){c.help=pickHelp(c.teams[w[0]===0?1:0]);c.teams[c.ex]=[c.odd,c.help]}
+  }
+  if(!c.late&&c.help&&f.includes(c.ex)&&f.every(x=>x!=null)&&c.teams[f.find(x=>x!==c.ex)].includes(c.help)){
     if(!c.sub){const busy=[c.odd,...c.teams[f.find(x=>x!==c.ex)]],a=[...new Set(c.teams.flat())].filter(p=>!busy.includes(p));c.sub=a[rnd(a.length)]}
   }else delete c.sub;
   if(done(S.cur))S.cur.at??=Date.now();
@@ -365,9 +360,10 @@ $('board').onclick=e=>{
 };
 $('copy').onclick=async()=>{
   const c=S.cur,M=tree(c.teams.length),t=c.teams.map((x,i)=>`الفريق ${KIT[i][0]}: ${pair(x)}`),out=['منظومة ليالي الأبطال'],direct=[];
+  if(c.late&&!c.help)t[c.ex]+=' وشريك من الخاسر في المباراة الأولى';
   M.forEach(g=>{if(g.s.every(x=>x[0]==='t'))out.push('',g.n,t[g.s[0][1]],'ضد',t[g.s[1][1]]);else g.s.forEach(x=>{if(x[0]==='t')direct.push(t[x[1]])})});
   if(direct.length)out.push('','تأهل مباشرة:',...direct);
-  if(c.sat)out.push('','الاحتياط: '+c.odd);if(c.help)out.push('',c.help+' يلعب مع فريقين.');
+  if(c.sat)out.push('','الاحتياط: '+c.odd);if(c.help)out.push('',c.late?`شريك ${c.odd} من الفريق الخاسر في المباراة الأولى: ${c.help}`:c.help+' يلعب مع فريقين.');
   if(done(c))out.push('','البطل: '+pair(squad(c,champ(c))));
   const txt=out.join('\n');
   try{await navigator.clipboard.writeText(txt);$('copy').textContent='تم النسخ'}catch(e){$('copy').textContent='تعذّر النسخ'}

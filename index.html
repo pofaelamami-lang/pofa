@@ -455,17 +455,22 @@ function norm(v){
   const ok=c=>c&&Array.isArray(c.teams)&&c.teams.length>1&&c.teams.length<=8&&c.teams.every(t=>Array.isArray(t)&&(t.length===1||t.length===2))&&Array.isArray(c.w)&&c.w.length===c.teams.length-1;
   const names=v.names.map(String);while(names.length<4)names.push('');
   return {names,mode:v.mode==='rest'?'rest':'duo',fair:v.fair!==false,cur:ok(v.cur)?v.cur:null,hist:(v.hist||[]).filter(h=>ok(h)&&done(h)),
-    extra:(v.extra||[]).filter(e=>e&&e.p&&e.c>0&&e.at).map(e=>({at:+e.at,p:String(e.p),c:+e.c})),seeded:!!v.seeded,ts:+v.ts||0};
+    extra:(v.extra||[]).filter(e=>e&&e.p&&e.c>0&&e.at).map(e=>({at:+e.at,p:String(e.p),c:+e.c})),seeded:!!v.seeded,seed2:!!v.seed2,ts:+v.ts||0};
+}
+// ألقاب الخميس 24/12/2026 التي لُعبت قبل استخدام السجل، تُضاف مرة واحدة
+function seed(){
+  const t=+new Date(2026,11,24,21),put=(p,c)=>{
+    const n=S.extra.filter(e=>e.p.trim()===p&&new Date(e.at).toDateString()===new Date(t).toDateString()).reduce((a,e)=>a+e.c,0);
+    if(n<c)S.extra.push({at:t,p,c:c-n})};
+  if(!S.seeded){put('حسن',3);S.seeded=true}
+  if(!S.seed2){put('علي',3);put('عبدالله',1);put('مصطفى',1);S.seed2=true}
 }
 function start(d){
   let v=norm(d);
   if(!v)try{v=norm(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
   if(v)S=v;
   [...S.hist,S.cur].forEach(h=>{if(done(h))h.at??=Date.now()});
-  if(!S.seeded){ // بطولات الخميس 24/12/2026 التي لُعبت قبل استخدام السجل
-    S.extra.push({at:+new Date(2026,11,24,21),p:'حسن',c:3});S.seeded=true;
-    if(S.hist.length||S.cur||S.names.some(Boolean))S.ts=S.ts||Date.now();
-  }
+  seed();if(!S.ts&&(S.hist.length||S.cur||S.names.some(Boolean)))S.ts=Date.now();
   store();fill();render();$('exdate').value=today();
 }
 const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
@@ -476,8 +481,8 @@ else window.claude?.use?.('db').then(db=>{
   doc.onSnapshot(s=>{
     if(s.exists){
       let v;try{v=norm(JSON.parse(s.data().json))}catch(e){}
-      const mine=S.ts;if(v&&v.ts>mine){S=v;store();fill();render();if(!$('v-week').hidden)week()}
-      remote=doc;if(mine>(v?v.ts:0))push();
+      const mine=S.ts;if(v&&v.ts>mine){S={...v};seed();store();fill();render();if(!$('v-week').hidden)week()}
+      remote=doc;if(v&&!v.seed2)save();else if(mine>(v?v.ts:0))push();
     }else if(!s.metadata?.fromCache){remote=doc;push()}
   },()=>{});
 }).catch(()=>{});
